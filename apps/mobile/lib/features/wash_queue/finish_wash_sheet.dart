@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/money.dart';
@@ -5,6 +7,8 @@ import '../../core/session.dart';
 import '../../data/models/models.dart';
 import '../../data/local/loyalty_repository.dart';
 import '../../data/local/prepaid_repository.dart';
+import '../../data/local/receipt_printer.dart';
+import '../../data/local/receipt_repository.dart';
 import '../../data/local/settings_repository.dart';
 import '../../data/local/wash_orders_repository.dart';
 import '../../design_system/theme.dart';
@@ -28,6 +32,35 @@ String _backendMethod(String uiMethod) => switch (uiMethod) {
   'ECOCASH' || 'MPESA' => 'MOBILE_MONEY',
   _ => uiMethod,
 };
+
+/// After a payment: prints straight away when auto-print is on, otherwise
+/// offers a "Print receipt" button. No printer chosen yet → just confirms.
+Future<void> offerReceipt(ScaffoldMessengerState messenger, ReceiptPrinter printer, ReceiptSettingsStore receiptSettings, String washOrderId) async {
+  final settings = await receiptSettings.settings();
+  Future<void> printIt() async {
+    try {
+      await printer.printWashReceipt(washOrderId);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('Receipt not printed: $e'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(label: 'Retry', onPressed: () => printIt()),
+      ));
+    }
+  }
+
+  if (settings.printerAddress == null) {
+    messenger.showSnackBar(const SnackBar(content: Text('Wash finished.')));
+  } else if (settings.autoPrint) {
+    await printIt();
+  } else {
+    messenger.showSnackBar(SnackBar(
+      content: const Text('Wash finished.'),
+      duration: const Duration(seconds: 8),
+      action: SnackBarAction(label: 'Print receipt', onPressed: () => printIt()),
+    ));
+  }
+}
 
 Future<void> showFinishWashSheet(BuildContext context, WidgetRef ref, WashOrder order) {
   return showModalBottomSheet(
@@ -84,6 +117,12 @@ class _FinishWashSheetState extends State<_FinishWashSheet> {
       _submitting = true;
       _error = null;
     });
+    // Captured before the await: the receipt step runs after this sheet
+    // has closed.
+    final messenger = ScaffoldMessenger.of(context);
+    final printer = widget.ref.read(receiptPrinterProvider);
+    final receiptSettings = widget.ref.read(receiptSettingsStoreProvider);
+    final washOrderId = widget.order.id;
     try {
       final actorId = widget.ref.read(sessionProvider).user!.id;
       await widget.ref.read(washOrdersRepositoryProvider).finishWash(
@@ -99,6 +138,7 @@ class _FinishWashSheetState extends State<_FinishWashSheet> {
       );
       widget.ref.invalidate(queueProvider);
       if (mounted) Navigator.of(context).pop();
+      unawaited(offerReceipt(messenger, printer, receiptSettings, washOrderId));
     } on InsufficientWalletBalanceException catch (e) {
       setState(() => _error = 'Insufficient prepaid balance: available M${formatMoney(e.available)}, requested M${formatMoney(e.requested)}');
     } catch (e) {

@@ -1,6 +1,6 @@
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/synced_test_database.dart';
 import 'package:de_nest/data/local/app_database.dart';
 import 'package:de_nest/data/local/sms_service.dart';
 import 'package:de_nest/data/models/models.dart';
@@ -38,7 +38,7 @@ class _ConditionalProvider implements SmsProvider {
 void main() {
   late AppDatabase db;
 
-  setUp(() => db = AppDatabase.forTesting(NativeDatabase.memory()));
+  setUp(() => db = openSyncedTestDatabase());
   tearDown(() => db.close());
 
   group('renderReadyMessage', () {

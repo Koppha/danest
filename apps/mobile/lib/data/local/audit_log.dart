@@ -25,6 +25,7 @@ abstract final class AuditAction {
   static const customerUpdated = 'CUSTOMER_UPDATED';
   static const customerDeleted = 'CUSTOMER_DELETED';
   static const cashCollectionConfirmed = 'CASH_COLLECTION_CONFIRMED';
+  static const deviceMerge = 'DEVICE_MERGE';
 }
 
 /// Appends one row to the unified audit trail. Not a class of its own —

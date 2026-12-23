@@ -3,6 +3,10 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:drift_sqlite_async/drift_sqlite_async.dart';
+import 'package:powersync/powersync.dart' show PowerSyncDatabase;
+
+import 'sync/synced_database.dart';
 
 part 'app_database.g.dart';
 
@@ -55,11 +59,11 @@ class LocalCustomers extends Table {
   TextColumn get phone => text()();
   TextColumn get altPhone => text().nullable()();
   TextColumn get notes => text().nullable()();
-  BoolColumn get dirty => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().clientDefault(() => false)();
   // Deleting a customer is a soft flag, not a row removal — they may have
   // real wash/loyalty/prepaid history that must keep resolving correctly.
   // Hidden from search (and so from New Wash's customer picker) once false.
-  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  BoolColumn get active => boolean().clientDefault(() => true)();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -73,8 +77,8 @@ class LocalVehicles extends Table {
   TextColumn get make => text().nullable()();
   TextColumn get model => text().nullable()();
   TextColumn get colour => text().nullable()();
-  TextColumn get vehicleType => text().withDefault(const Constant('SEDAN'))();
-  BoolColumn get dirty => boolean().withDefault(const Constant(false))();
+  TextColumn get vehicleType => text().clientDefault(() => 'SEDAN')();
+  BoolColumn get dirty => boolean().clientDefault(() => false)();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -115,17 +119,17 @@ class LocalLoyaltyLedger extends Table {
   TextColumn get eventType =>
       text()(); // WASH_CREDITED | WASH_REVERSED | REWARD_EARNED | REWARD_REDEEMED | REWARD_EXPIRED | MANAGER_ADJUSTMENT
   DateTimeColumn get periodMonth => dateTime()(); // first-of-month
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get createdAt => dateTime().clientDefault(() => DateTime.now())();
   TextColumn get createdById => text()();
   TextColumn get notes => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
 
-  @override
-  List<Set<Column>> get uniqueKeys => [
-        {washOrderId, eventType},
-      ];
+  // No UNIQUE (washOrderId, eventType) any more: this table syncs, and a
+  // synced table is a PowerSync view, which can't carry constraints. The
+  // wash-linked events get a deterministic id instead (loyaltyEventId), so
+  // the same event recorded on two devices collapses into one row.
 }
 
 class LocalLoyaltyRewards extends Table {
@@ -135,7 +139,7 @@ class LocalLoyaltyRewards extends Table {
   TextColumn get customerId => text().nullable()();
   DateTimeColumn get earnedMonth => dateTime()();
   DateTimeColumn get validMonth => dateTime()();
-  TextColumn get status => text().withDefault(const Constant('AVAILABLE'))(); // AVAILABLE | REDEEMED | EXPIRED | REVOKED
+  TextColumn get status => text().clientDefault(() => 'AVAILABLE')(); // AVAILABLE | REDEEMED | EXPIRED | REVOKED
   TextColumn get earnedFromLedgerId => text()();
   TextColumn get redeemedWashOrderId => text().nullable()();
   DateTimeColumn get redeemedAt => dateTime().nullable()();
@@ -158,7 +162,7 @@ class LocalWashOrders extends Table {
   DateTimeColumn get completedAt => dateTime().nullable()();
   DateTimeColumn get cancelledAt => dateTime().nullable()();
   TextColumn get cancelReason => text().nullable()();
-  TextColumn get syncStatus => textEnum<WashSyncStatus>().withDefault(const Constant('pending'))();
+  TextColumn get syncStatus => textEnum<WashSyncStatus>().clientDefault(() => 'pending')();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -172,7 +176,7 @@ class LocalWashOrderItems extends Table {
   TextColumn get extraId => text().nullable()();
   TextColumn get nameSnapshot => text()();
   IntColumn get priceSnapshot => integer()(); // cents
-  IntColumn get qty => integer().withDefault(const Constant(1))();
+  IntColumn get qty => integer().clientDefault(() => 1)();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -186,7 +190,7 @@ class LocalWashStatusHistory extends Table {
   TextColumn get fromStatus => text().nullable()();
   TextColumn get toStatus => text()();
   TextColumn get changedById => text()();
-  DateTimeColumn get changedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get changedAt => dateTime().clientDefault(() => DateTime.now())();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -197,7 +201,7 @@ class LocalPayments extends Table {
   TextColumn get washOrderId => text()();
   IntColumn get totalAmount => integer()(); // cents
   DateTimeColumn get completedAt => dateTime()();
-  BoolColumn get voided => boolean().withDefault(const Constant(false))();
+  BoolColumn get voided => boolean().clientDefault(() => false)();
   DateTimeColumn get voidedAt => dateTime().nullable()();
 
   @override
@@ -262,7 +266,7 @@ class LocalExpenses extends Table {
   IntColumn get amount => integer()(); // cents; negative on a reversal row, so sums net out automatically
   TextColumn get paymentMethod => text()();
   DateTimeColumn get createdAt => dateTime()();
-  BoolColumn get dirty => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().clientDefault(() => false)();
   // Set on the original once reversed, pointing at the compensating row.
   TextColumn get reversedByExpenseId => text().nullable()();
   // Set on the compensating row itself, pointing back at the original.
@@ -309,9 +313,9 @@ class LocalPrepaidWalletLedger extends Table {
   IntColumn get balanceAfter => integer()(); // cents
   TextColumn get method => text().nullable()(); // set on DEPOSIT only
   TextColumn get reference => text().nullable()();
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get createdAt => dateTime().clientDefault(() => DateTime.now())();
   TextColumn get createdById => text()();
-  TextColumn get clientEntryId => text().unique()();
+  TextColumn get clientEntryId => text()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -325,7 +329,7 @@ class LocalPrepaidPackagePurchases extends Table {
   TextColumn get packageId => text()();
   TextColumn get customerId => text()();
   TextColumn get vehicleId => text().nullable()();
-  DateTimeColumn get purchasedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get purchasedAt => dateTime().clientDefault(() => DateTime.now())();
   DateTimeColumn get expiresAt => dateTime()();
   IntColumn get remainingCount => integer()();
 
@@ -343,9 +347,9 @@ class LocalPrepaidPackageUsage extends Table {
   TextColumn get purchaseId => text()();
   TextColumn get washOrderId => text()();
   TextColumn get vehicleId => text()();
-  DateTimeColumn get usedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get usedAt => dateTime().clientDefault(() => DateTime.now())();
   TextColumn get usedById => text()();
-  TextColumn get clientEntryId => text().unique()();
+  TextColumn get clientEntryId => text()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -384,7 +388,7 @@ class LocalAuditLog extends Table {
   TextColumn get entityType => text().nullable()();
   TextColumn get entityId => text().nullable()();
   TextColumn get metadataJson => text().nullable()();
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get createdAt => dateTime().clientDefault(() => DateTime.now())();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -430,16 +434,30 @@ class LocalBackupRuns extends Table {
 class LocalUsers extends Table {
   TextColumn get id => text()();
   TextColumn get fullName => text()();
-  TextColumn get username => text().unique()();
+  TextColumn get username => text()();
   TextColumn get passwordHash => text()();
   TextColumn get pinHash => text().nullable()();
   TextColumn get role => text()(); // ATTENDANT | SUPERVISOR | ADMINISTRATOR | OWNER
-  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  BoolColumn get active => boolean().clientDefault(() => true)();
   DateTimeColumn get lastLoginAt => dateTime().nullable()();
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get createdAt => dateTime().clientDefault(() => DateTime.now())();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+enum _OpenMode {
+  /// A plain SQLite file with every table real — tests, and reading files
+  /// from before sync (backups, the pre-sync database).
+  plain,
+
+  /// The app's database: synced tables are PowerSync views (PowerSync
+  /// creates them), only the device-only tables are Drift's to create.
+  powerSync,
+
+  /// A second connection to the synced file (the background backup job):
+  /// reads and device-only writes, never any schema work.
+  peer,
 }
 
 @DriftDatabase(tables: [
@@ -471,8 +489,37 @@ class LocalUsers extends Table {
   LocalBackupRuns,
 ])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
-  AppDatabase.forTesting(super.executor);
+  final _OpenMode _mode;
+
+  /// The app's database, on PowerSync. Opens lazily on first use.
+  AppDatabase() : this.onConnection(openSyncedConnection());
+
+  /// Plain SQLite with every table real. Tests use this.
+  AppDatabase.forTesting(super.executor) : _mode = _OpenMode.plain;
+
+  AppDatabase.onConnection(DatabaseConnection super.connection) : _mode = _OpenMode.powerSync;
+
+  /// The app's schema on a PowerSyncDatabase someone else opened (tests).
+  AppDatabase.onPowerSync(PowerSyncDatabase db) : this.onConnection(SqliteAsyncDriftConnection(db));
+
+  /// Background job: a second, plain connection to the synced file. Waits
+  /// on the app's lock rather than failing with "database is locked".
+  AppDatabase.peer(File file) : _mode = _OpenMode.peer, super(NativeDatabase(file, setup: (db) => db.execute('PRAGMA busy_timeout = 10000')));
+
+  /// Tables that stay on this device: caches recomputed from synced data,
+  /// per-device queues and history, and the pre-PowerSync sync machinery.
+  /// Every other table syncs to all devices.
+  static const deviceOnlyTableNames = {
+    'local_loyalty_summaries',
+    'pending_sync_ops',
+    'sync_meta',
+    'local_prepaid_wallets',
+    'local_sms_messages',
+    'local_backup_runs',
+  };
+
+  Iterable<TableInfo<Table, dynamic>> get deviceOnlyTables => allTables.where((t) => deviceOnlyTableNames.contains(t.actualTableName));
+  Iterable<TableInfo<Table, dynamic>> get syncedTables => allTables.where((t) => !deviceOnlyTableNames.contains(t.actualTableName));
 
   @override
   int get schemaVersion => 13;
@@ -484,7 +531,26 @@ class AppDatabase extends _$AppDatabase {
   DriftDatabaseOptions get options => const DriftDatabaseOptions(storeDateTimeAsText: true);
 
   @override
-  MigrationStrategy get migration => MigrationStrategy(
+  MigrationStrategy get migration {
+    if (_mode == _OpenMode.plain) return _plainMigration;
+    if (_mode == _OpenMode.peer) return MigrationStrategy(onCreate: (m) async {}, onUpgrade: (m, from, to) async {});
+    return MigrationStrategy(
+      onCreate: (m) async {
+        for (final table in deviceOnlyTables) {
+          await m.createTable(table);
+        }
+      },
+      // Synced tables need no steps: PowerSync rebuilds their views from
+      // the schema on every open. Changes to device-only tables go here,
+      // keyed on [from] as usual.
+      onUpgrade: (m, from, to) async {},
+      beforeOpen: (details) async {
+        if (details.wasCreated) await importIntoFreshDatabase(this);
+      },
+    );
+  }
+
+  MigrationStrategy get _plainMigration => MigrationStrategy(
         onCreate: (m) => m.createAll(),
         onUpgrade: (m, from, to) async {
           if (from < 2) {
@@ -586,16 +652,10 @@ class AppDatabase extends _$AppDatabase {
       );
 }
 
-/// Shared with [BackupRepository.restoreFrom], which needs to overwrite
-/// this exact file once the live connection to it is closed.
+/// The single-device database from before sync. Imported into the synced
+/// database on its first launch (see importIntoFreshDatabase), then kept,
+/// renamed, as a safety copy.
 Future<File> localDatabaseFile() async {
   final dir = await getApplicationDocumentsDirectory();
   return File(p.join(dir.path, 'de_nest.sqlite'));
-}
-
-LazyDatabase _openConnection() {
-  return LazyDatabase(() async {
-    final file = await localDatabaseFile();
-    return NativeDatabase.createInBackground(file);
-  });
 }

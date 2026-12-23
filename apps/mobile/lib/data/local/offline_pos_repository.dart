@@ -149,18 +149,11 @@ class OfflinePosRepository {
     required int basePrice, // cents
     required int durationMinutes,
   }) async {
-    final existing = await (_db.select(_db.localWashServices)..where((s) => s.id.equals(id))).getSingleOrNull();
-    await _db
-        .into(_db.localWashServices)
-        .insertOnConflictUpdate(
-          LocalWashServicesCompanion.insert(
-            id: id,
-            name: name,
-            tier: existing?.tier ?? 'standard',
-            basePrice: basePrice,
-            durationMinutes: durationMinutes,
-          ),
-        );
+    // Plain update, not an upsert: synced tables are PowerSync views, and
+    // SQLite can't UPSERT a view.
+    await (_db.update(_db.localWashServices)..where((s) => s.id.equals(id))).write(
+      LocalWashServicesCompanion(name: Value(name), basePrice: Value(basePrice), durationMinutes: Value(durationMinutes)),
+    );
   }
 
   Future<WashExtra> createExtra({required String name, required int price}) async {
@@ -174,9 +167,7 @@ class OfflinePosRepository {
     required String name,
     required int price, // cents
   }) async {
-    await _db
-        .into(_db.localWashExtras)
-        .insertOnConflictUpdate(LocalWashExtrasCompanion.insert(id: id, name: name, price: price));
+    await (_db.update(_db.localWashExtras)..where((e) => e.id.equals(id))).write(LocalWashExtrasCompanion(name: Value(name), price: Value(price)));
   }
 
   // ----------------------------------------------------------- customers

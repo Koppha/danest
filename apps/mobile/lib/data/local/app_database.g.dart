@@ -701,7 +701,7 @@ class $LocalCustomersTable extends LocalCustomers
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("dirty" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
+    clientDefault: () => false,
   );
   static const VerificationMeta _activeMeta = const VerificationMeta('active');
   @override
@@ -714,7 +714,7 @@ class $LocalCustomersTable extends LocalCustomers
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("active" IN (0, 1))',
     ),
-    defaultValue: const Constant(true),
+    clientDefault: () => true,
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -1217,7 +1217,7 @@ class $LocalVehiclesTable extends LocalVehicles
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultValue: const Constant('SEDAN'),
+    clientDefault: () => 'SEDAN',
   );
   static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
   @override
@@ -1230,7 +1230,7 @@ class $LocalVehiclesTable extends LocalVehicles
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("dirty" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
+    clientDefault: () => false,
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -2120,7 +2120,7 @@ class $LocalLoyaltyLedgerTable extends LocalLoyaltyLedger
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
+    clientDefault: () => DateTime.now(),
   );
   static const VerificationMeta _createdByIdMeta = const VerificationMeta(
     'createdById',
@@ -2241,10 +2241,6 @@ class $LocalLoyaltyLedgerTable extends LocalLoyaltyLedger
 
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
-  @override
-  List<Set<GeneratedColumn>> get uniqueKeys => [
-    {washOrderId, eventType},
-  ];
   @override
   LocalLoyaltyLedgerData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
@@ -2689,7 +2685,7 @@ class $LocalLoyaltyRewardsTable extends LocalLoyaltyRewards
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultValue: const Constant('AVAILABLE'),
+    clientDefault: () => 'AVAILABLE',
   );
   static const VerificationMeta _earnedFromLedgerIdMeta =
       const VerificationMeta('earnedFromLedgerId');
@@ -3382,7 +3378,7 @@ class $LocalWashOrdersTable extends LocalWashOrders
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultValue: const Constant('pending'),
+    clientDefault: () => 'pending',
   ).withConverter<WashSyncStatus>($LocalWashOrdersTable.$convertersyncStatus);
   @override
   List<GeneratedColumn> get $columns => [
@@ -4039,7 +4035,7 @@ class $LocalWashOrderItemsTable extends LocalWashOrderItems
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultValue: const Constant(1),
+    clientDefault: () => 1,
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -4545,7 +4541,7 @@ class $LocalWashStatusHistoryTable extends LocalWashStatusHistory
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
+    clientDefault: () => DateTime.now(),
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -4969,7 +4965,7 @@ class $LocalPaymentsTable extends LocalPayments
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("voided" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
+    clientDefault: () => false,
   );
   static const VerificationMeta _voidedAtMeta = const VerificationMeta(
     'voidedAt',
@@ -6836,7 +6832,7 @@ class $LocalExpensesTable extends LocalExpenses
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("dirty" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
+    clientDefault: () => false,
   );
   static const VerificationMeta _reversedByExpenseIdMeta =
       const VerificationMeta('reversedByExpenseId');
@@ -8227,7 +8223,7 @@ class $LocalPrepaidWalletLedgerTable extends LocalPrepaidWalletLedger
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
+    clientDefault: () => DateTime.now(),
   );
   static const VerificationMeta _createdByIdMeta = const VerificationMeta(
     'createdById',
@@ -8250,7 +8246,6 @@ class $LocalPrepaidWalletLedgerTable extends LocalPrepaidWalletLedger
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -8831,7 +8826,7 @@ class $LocalPrepaidPackagePurchasesTable extends LocalPrepaidPackagePurchases
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
+    clientDefault: () => DateTime.now(),
   );
   static const VerificationMeta _expiresAtMeta = const VerificationMeta(
     'expiresAt',
@@ -9315,7 +9310,7 @@ class $LocalPrepaidPackageUsageTable extends LocalPrepaidPackageUsage
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
+    clientDefault: () => DateTime.now(),
   );
   static const VerificationMeta _usedByIdMeta = const VerificationMeta(
     'usedById',
@@ -9338,7 +9333,6 @@ class $LocalPrepaidPackageUsageTable extends LocalPrepaidPackageUsage
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -10254,7 +10248,6 @@ class $LocalUsersTable extends LocalUsers
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
   static const VerificationMeta _passwordHashMeta = const VerificationMeta(
     'passwordHash',
@@ -10298,7 +10291,7 @@ class $LocalUsersTable extends LocalUsers
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("active" IN (0, 1))',
     ),
-    defaultValue: const Constant(true),
+    clientDefault: () => true,
   );
   static const VerificationMeta _lastLoginAtMeta = const VerificationMeta(
     'lastLoginAt',
@@ -10321,7 +10314,7 @@ class $LocalUsersTable extends LocalUsers
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
+    clientDefault: () => DateTime.now(),
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -10864,7 +10857,7 @@ class $LocalAuditLogTable extends LocalAuditLog
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
+    clientDefault: () => DateTime.now(),
   );
   @override
   List<GeneratedColumn> get $columns => [

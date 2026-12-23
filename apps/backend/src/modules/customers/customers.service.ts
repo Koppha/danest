@@ -29,7 +29,7 @@ export class CustomersService {
       where: {
         branchId,
         OR: [
-          { fullName: { contains: query, mode: 'insensitive' } },
+          { fullName: { contains: query } }, // sqlite's LIKE is already case-insensitive for ASCII
           { phone: { contains: query } },
           { phone: { contains: normalizedPhone } },
           { vehicles: { some: { regNumberNormalized: { contains: query.toUpperCase().replace(/[^A-Z0-9]/g, '') } } } },

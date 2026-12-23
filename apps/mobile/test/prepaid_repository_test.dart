@@ -1,6 +1,6 @@
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/synced_test_database.dart';
 import 'package:de_nest/data/local/app_database.dart';
 import 'package:de_nest/data/local/prepaid_repository.dart';
 
@@ -9,7 +9,7 @@ void main() {
   late PrepaidRepository repo;
 
   setUp(() {
-    db = AppDatabase.forTesting(NativeDatabase.memory());
+    db = openSyncedTestDatabase();
     repo = PrepaidRepository(db);
   });
 

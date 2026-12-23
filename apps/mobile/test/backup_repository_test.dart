@@ -7,6 +7,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:de_nest/data/local/app_database.dart';
+import 'package:de_nest/data/local/sync/synced_database.dart';
 import 'package:de_nest/data/local/backup_repository.dart';
 
 class _FakePathProvider extends PathProviderPlatform with MockPlatformInterfaceMixin {
@@ -51,6 +52,42 @@ void main() {
     final history = await backups.history();
     expect(history, hasLength(1));
     expect(history.single.id, run.id);
+  });
+
+  test('importBackupFile copies a backup from elsewhere into the backups folder, where restore can find it', () async {
+    final run = await backups.backupNow(password: 'correct horse battery staple');
+    // Simulate the file arriving from Drive: it lives outside the backups
+    // folder, and the original is gone from it.
+    final downloads = await Directory(p.join(tempDir.path, 'downloads')).create();
+    final incoming = await File(run.filePath).copy(p.join(downloads.path, 'from_drive.denc'));
+    await File(run.filePath).delete();
+
+    final imported = await backups.importBackupFile(incoming);
+
+    expect(p.basename(imported.path), 'from_drive.denc');
+    expect((await backups.availableBackupFiles()).map((f) => f.path), contains(imported.path));
+    await backups.decryptBackup(imported, password: 'correct horse battery staple');
+  });
+
+  test('importBackupFile never overwrites an existing file with the same name', () async {
+    final run = await backups.backupNow(password: 'correct horse battery staple');
+    final downloads = await Directory(p.join(tempDir.path, 'downloads')).create();
+    final incoming = await File(run.filePath).copy(p.join(downloads.path, p.basename(run.filePath)));
+
+    final imported = await backups.importBackupFile(incoming);
+
+    expect(imported.path, isNot(run.filePath));
+    expect(p.basename(imported.path), endsWith('_1.denc'));
+    expect(File(run.filePath).existsSync(), isTrue);
+  });
+
+  test('importBackupFile rejects a file that is not a De Nest backup, without copying it', () async {
+    final notABackup = await File(p.join(tempDir.path, 'holiday_photo.jpg')).writeAsBytes(List.filled(64, 7));
+    final tiny = await File(p.join(tempDir.path, 'tiny.denc')).writeAsBytes([1, 2]);
+
+    await expectLater(backups.importBackupFile(notABackup), throwsA(isA<InvalidBackupFileException>()));
+    await expectLater(backups.importBackupFile(tiny), throwsA(isA<InvalidBackupFileException>()));
+    expect(await backups.availableBackupFiles(), isEmpty);
   });
 
   test('the exported file is not readable as plain sqlite — it is actually encrypted', () async {
@@ -123,26 +160,26 @@ void main() {
   });
 
   group('restoreFrom', () {
-    test('overwrites the live database file with the decrypted backup contents', () async {
+    test('parks the decrypted backup for the next launch to import, and deletes the synced database', () async {
       final run = await backups.backupNow(password: 'correct horse battery staple');
 
-      final liveDbFile = await localDatabaseFile();
-      await liveDbFile.parent.create(recursive: true);
-      await liveDbFile.writeAsBytes([9, 9, 9]); // stand-in for "whatever is live right now"
+      final syncedFile = await syncedDatabaseFile();
+      await syncedFile.parent.create(recursive: true);
+      await syncedFile.writeAsBytes([9, 9, 9]); // stand-in for the live synced database
+      await File('${syncedFile.path}-wal').writeAsBytes([1]);
 
       await backups.restoreFrom(File(run.filePath), password: 'correct horse battery staple');
 
-      final restoredBytes = await liveDbFile.readAsBytes();
-      const sqliteHeader = 'SQLite format 3\x00';
-      expect(String.fromCharCodes(restoredBytes.take(sqliteHeader.length)), sqliteHeader);
-
-      final restoredDb = AppDatabase.forTesting(NativeDatabase(liveDbFile));
+      expect(await syncedFile.exists(), isFalse);
+      expect(await File('${syncedFile.path}-wal').exists(), isFalse);
+      final pending = await restorePendingFile();
+      final restoredDb = AppDatabase.forTesting(NativeDatabase(pending));
       final services = await restoredDb.select(restoredDb.localWashServices).get();
       expect(services.single.name, 'Standard Wash');
       await restoredDb.close();
     });
 
-    test('closes the live connection so nothing can write through it after the file has been swapped', () async {
+    test('closes the live connection so nothing can write through it once the file is gone', () async {
       final run = await backups.backupNow(password: 'correct horse battery staple');
 
       await backups.restoreFrom(File(run.filePath), password: 'correct horse battery staple');
@@ -150,13 +187,8 @@ void main() {
       await expectLater(db.select(db.localWashServices).get(), throwsA(anything));
     });
 
-    test('snapshots the current database as a safety net, encrypted with the same password, before overwriting it', () async {
+    test('snapshots the current data as a safety net, encrypted with the same password, first', () async {
       final run = await backups.backupNow(password: 'correct horse battery staple');
-
-      final liveDbFile = await localDatabaseFile();
-      await liveDbFile.parent.create(recursive: true);
-      const sqliteHeader = 'SQLite format 3\x00';
-      await liveDbFile.writeAsBytes(sqliteHeader.codeUnits); // stands in for "the current live file"
 
       final beforeCount = (await backups.availableBackupFiles()).length;
       await backups.restoreFrom(File(run.filePath), password: 'correct horse battery staple');
@@ -165,24 +197,24 @@ void main() {
       expect(filesAfter.length, beforeCount + 1);
       final safetyFile = filesAfter.firstWhere((f) => p.basename(f.path).contains('pre_restore'));
       final decryptedSafety = await backups.decryptBackup(safetyFile, password: 'correct horse battery staple');
+      const sqliteHeader = 'SQLite format 3\x00';
       expect(String.fromCharCodes(decryptedSafety.take(sqliteHeader.length)), sqliteHeader);
     });
 
-    test('a wrong password is rejected before anything is overwritten', () async {
+    test('a wrong password is rejected before anything is touched', () async {
       final run = await backups.backupNow(password: 'correct horse battery staple');
 
-      final liveDbFile = await localDatabaseFile();
-      await liveDbFile.parent.create(recursive: true);
-      await liveDbFile.writeAsBytes([1, 2, 3]);
+      final syncedFile = await syncedDatabaseFile();
+      await syncedFile.parent.create(recursive: true);
+      await syncedFile.writeAsBytes([1, 2, 3]);
 
       await expectLater(
         backups.restoreFrom(File(run.filePath), password: 'wrong password'),
         throwsA(isA<WrongBackupPasswordException>()),
       );
 
-      // Nothing touched — still the pre-restore placeholder bytes, and the
-      // live connection is still open.
-      expect(await liveDbFile.readAsBytes(), [1, 2, 3]);
+      expect(await syncedFile.readAsBytes(), [1, 2, 3]);
+      expect(await (await restorePendingFile()).exists(), isFalse);
       await db.select(db.localWashServices).get(); // must not throw
     });
   });

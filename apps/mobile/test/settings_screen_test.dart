@@ -135,6 +135,10 @@ void main() {
     expect(find.text('Loyalty program'), findsOneWidget);
     expect(find.textContaining('twice as fast'), findsOneWidget); // default: per-vehicle
 
+    // The receipt printer card sits above this one, so it starts below the
+    // fold of the 800x600 test surface.
+    await tester.ensureVisible(find.text('Per customer'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Per customer'));
     await tester.pumpAndSettle();
 

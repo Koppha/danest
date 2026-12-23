@@ -167,7 +167,13 @@ class _RailItem extends ConsumerWidget {
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => context.go(item.path),
+          onTap: () {
+            // On phones these items sit in the drawer, which the shell keeps
+            // across route changes — so it has to be closed explicitly.
+            final scaffold = Scaffold.maybeOf(context);
+            if (scaffold != null && scaffold.isDrawerOpen) scaffold.closeDrawer();
+            context.go(item.path);
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             child: Row(

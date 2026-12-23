@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/money.dart';
+import '../../data/local/receipt_printer.dart';
 import '../../data/local/reports_repository.dart';
 import '../../design_system/theme.dart';
 import '../../design_system/widgets.dart';
@@ -55,6 +56,11 @@ class TransactionsScreen extends ConsumerWidget {
                           if (t.voided) const Text('VOIDED', style: TextStyle(color: DnColors.red, fontSize: 11)),
                         ],
                       ),
+                      IconButton(
+                        tooltip: 'Print receipt copy',
+                        icon: const Icon(Icons.print_outlined),
+                        onPressed: () => _reprint(context, ref, t.id),
+                      ),
                     ],
                   ),
                 ),
@@ -66,5 +72,16 @@ class TransactionsScreen extends ConsumerWidget {
         error: (e, _) => Center(child: Text('Could not load transactions: $e')),
       ),
     );
+  }
+
+  /// Reprints are marked COPY, so a second slip can't pass as a second sale.
+  Future<void> _reprint(BuildContext context, WidgetRef ref, String paymentId) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(receiptPrinterProvider).printPaymentReceipt(paymentId, copy: true);
+      messenger.showSnackBar(const SnackBar(content: Text('Receipt copy sent to the printer.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Receipt not printed: $e')));
+    }
   }
 }

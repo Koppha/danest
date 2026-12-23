@@ -216,20 +216,22 @@ class _NewWashScreenState extends ConsumerState<NewWashScreen> {
                   const Text('3. Choose Wash Service', style: TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 10),
                   services.when(
-                    data: (list) => Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: list.map((s) {
-                        final selected = _selectedService?.id == s.id;
-                        return ChoiceChip(
-                          label: Text('${s.name} · M${formatMoney(s.basePrice)}'),
-                          selected: selected,
-                          onSelected: (_) => setState(() => _selectedService = s),
-                          selectedColor: DnColors.blue,
-                          labelStyle: TextStyle(color: selected ? Colors.white : DnColors.ink),
-                        );
-                      }).toList(),
-                    ),
+                    data: (list) => list.isEmpty
+                        ? const Text('No wash services yet. An administrator can add them in Settings → Add service.', style: TextStyle(color: DnColors.muted))
+                        : Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: list.map((s) {
+                              final selected = _selectedService?.id == s.id;
+                              return ChoiceChip(
+                                label: Text('${s.name} · M${formatMoney(s.basePrice)}'),
+                                selected: selected,
+                                onSelected: (_) => setState(() => _selectedService = s),
+                                selectedColor: DnColors.blue,
+                                labelStyle: TextStyle(color: selected ? Colors.white : DnColors.ink),
+                              );
+                            }).toList(),
+                          ),
                     loading: () => const CircularProgressIndicator(),
                     error: (e, _) => Text('Could not load services: $e'),
                   ),

@@ -8,6 +8,7 @@ import '../../data/local/settings_repository.dart';
 import '../../data/models/models.dart';
 import '../../design_system/theme.dart';
 import '../../design_system/widgets.dart';
+import 'receipt_printer_card.dart';
 
 final servicesSettingsProvider = FutureProvider.autoDispose((ref) => ref.watch(offlinePosRepositoryProvider).listServices());
 final extrasSettingsProvider = FutureProvider.autoDispose((ref) => ref.watch(offlinePosRepositoryProvider).listExtras());
@@ -112,6 +113,8 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          const ReceiptPrinterCard(),
           if (ref.watch(sessionProvider).user?.isOwner ?? false) ...[
             const SizedBox(height: 16),
             const _LoyaltyScopeCard(),

@@ -11,6 +11,13 @@ import 'database_provider.dart';
 
 const _uuid = Uuid();
 
+/// The OWNER account seeded on a device with no users, so a fresh install
+/// can be signed into straight away. Change the password from Users once
+/// the device is in service.
+const defaultOwnerUsername = 'danest';
+const defaultOwnerPassword = 'danest101';
+const defaultOwnerId = 'default-owner';
+
 /// Deliberately the same message whether the username doesn't exist or the
 /// password is wrong — no username enumeration, matching the backend's rule.
 class InvalidCredentialsException implements Exception {
@@ -44,9 +51,30 @@ class AuthRepository {
     return rows.isNotEmpty;
   }
 
-  /// First-run bootstrap: creates the initial account and signs them in.
-  /// Only meaningful while [hasAnyUsers] is false — the app's own router
-  /// gates the setup screen on that, this method doesn't re-check it.
+  /// First-run bootstrap: if the device has no users at all, creates the
+  /// default OWNER ([defaultOwnerUsername] / [defaultOwnerPassword]) without
+  /// signing anyone in. Returns whether it created the account.
+  Future<bool> ensureDefaultOwner() async {
+    if (await hasAnyUsers()) return false;
+    // Fixed id: every fresh install creates this same row, so with cloud
+    // sync they all land on one account (the upload is insert-if-missing,
+    // see SupabaseConnector) instead of one "danest" per device.
+    const id = defaultOwnerId;
+    await _db.into(_db.localUsers).insert(
+          LocalUsersCompanion.insert(
+            id: id,
+            fullName: 'De Nest Owner',
+            username: defaultOwnerUsername,
+            passwordHash: BCrypt.hashpw(defaultOwnerPassword, BCrypt.gensalt()),
+            role: 'OWNER',
+          ),
+        );
+    await recordAudit(_db, action: AuditAction.userCreated, actorId: id, entityType: 'User', entityId: id, metadata: {'role': 'OWNER', 'bootstrap': true, 'defaultCredentials': true});
+    return true;
+  }
+
+  /// Creates an OWNER and signs them in, without checking whether users
+  /// already exist. The app itself bootstraps through [ensureDefaultOwner].
   Future<void> createFirstOwner({required String fullName, required String username, required String password}) async {
     final id = _uuid.v4();
     await _db.into(_db.localUsers).insert(
@@ -63,10 +91,11 @@ class AuthRepository {
   }
 
   Future<void> login(String username, String password) async {
-    final row = await (_db.select(_db.localUsers)..where((u) => u.username.equals(username))).getSingleOrNull();
-    if (row == null || !row.active || !BCrypt.checkpw(password, row.passwordHash)) {
-      throw InvalidCredentialsException();
-    }
+    // Usernames are unique per device, but two devices can each create the
+    // same one while offline and sync both rows — so check every match.
+    final candidates = await (_db.select(_db.localUsers)..where((u) => u.username.equals(username))).get();
+    final row = candidates.where((u) => u.active && BCrypt.checkpw(password, u.passwordHash)).firstOrNull;
+    if (row == null) throw InvalidCredentialsException();
     await (_db.update(_db.localUsers)..where((u) => u.id.equals(row.id))).write(LocalUsersCompanion(lastLoginAt: Value(DateTime.now())));
     await recordAudit(_db, action: AuditAction.userLoggedIn, actorId: row.id, entityType: 'User', entityId: row.id);
     _ref.read(sessionProvider.notifier).signedIn(DnUser(id: row.id, username: row.username, fullName: row.fullName, role: row.role));
@@ -92,8 +121,8 @@ class AuthRepository {
     String? pin,
     required String actorId,
   }) async {
-    final existing = await (_db.select(_db.localUsers)..where((u) => u.username.equals(username))).getSingleOrNull();
-    if (existing != null) throw UsernameTakenException();
+    final existing = await (_db.select(_db.localUsers)..where((u) => u.username.equals(username))).get();
+    if (existing.isNotEmpty) throw UsernameTakenException();
 
     final id = _uuid.v4();
     await _db.into(_db.localUsers).insert(
@@ -145,13 +174,14 @@ class AuthRepository {
     String? overrideUsername,
     required String currentUserId,
   }) async {
-    final row = overrideUsername != null && overrideUsername.trim().isNotEmpty
-        ? await (_db.select(_db.localUsers)..where((u) => u.username.equals(overrideUsername.trim()))).getSingleOrNull()
-        : await (_db.select(_db.localUsers)..where((u) => u.id.equals(currentUserId))).getSingleOrNull();
-    final pinHash = row?.pinHash;
-    if (row == null || !row.active || !roleAtLeast(row.role, 'SUPERVISOR') || pinHash == null || !BCrypt.checkpw(pin, pinHash)) {
-      throw InvalidPinOverrideException();
-    }
+    final candidates = overrideUsername != null && overrideUsername.trim().isNotEmpty
+        ? await (_db.select(_db.localUsers)..where((u) => u.username.equals(overrideUsername.trim()))).get()
+        : await (_db.select(_db.localUsers)..where((u) => u.id.equals(currentUserId))).get();
+    final row = candidates.where((u) {
+      final pinHash = u.pinHash;
+      return u.active && roleAtLeast(u.role, 'SUPERVISOR') && pinHash != null && BCrypt.checkpw(pin, pinHash);
+    }).firstOrNull;
+    if (row == null) throw InvalidPinOverrideException();
     return row.id;
   }
 }

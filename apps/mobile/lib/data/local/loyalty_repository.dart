@@ -63,6 +63,13 @@ class LoyaltyRepository {
   Expression<bool> _subject($LocalLoyaltyLedgerTable l, LoyaltyScope scope, String vehicleId, String customerId) =>
       scope == LoyaltyScope.customer ? l.customerId.equals(customerId) : l.vehicleId.equals(vehicleId);
 
+  /// One reward per subject per month — the id says so, so if two devices
+  /// both cross the threshold offline their rewards sync into one row.
+  String _rewardId(LoyaltyScope scope, String vehicleId, String customerId, DateTime period) {
+    final month = '${period.year}-${period.month.toString().padLeft(2, '0')}';
+    return scope == LoyaltyScope.customer ? 'reward:customer:$customerId:$month' : 'reward:vehicle:$vehicleId:$month';
+  }
+
   Expression<bool> _rewardSubject($LocalLoyaltyRewardsTable r, LoyaltyScope scope, String vehicleId, String customerId) =>
       scope == LoyaltyScope.customer ? r.customerId.equals(customerId) : r.vehicleId.equals(vehicleId);
 
@@ -107,7 +114,7 @@ class LoyaltyRepository {
     if (existing == null) {
       await _db.into(_db.localLoyaltyLedger).insert(
             LocalLoyaltyLedgerCompanion.insert(
-              id: _uuid.v4(),
+              id: 'loyalty:$washOrderId:WASH_CREDITED',
               vehicleId: vehicleId,
               customerId: Value(customerId),
               washOrderId: Value(washOrderId),
@@ -124,7 +131,7 @@ class LoyaltyRepository {
         .getSingleOrNull();
 
     if (count >= qualifyingWashThreshold && alreadyEarned == null) {
-      final ledgerId = _uuid.v4();
+      final ledgerId = 'loyalty:$washOrderId:REWARD_EARNED';
       await _db.into(_db.localLoyaltyLedger).insert(
             LocalLoyaltyLedgerCompanion.insert(
               id: ledgerId,
@@ -137,7 +144,7 @@ class LoyaltyRepository {
               notes: const Value('Five qualifying washes in the month'),
             ),
           );
-      final rewardId = _uuid.v4();
+      final rewardId = _rewardId(scope, vehicleId, customerId, period);
       await _db.into(_db.localLoyaltyRewards).insert(
             LocalLoyaltyRewardsCompanion.insert(
               id: rewardId,
@@ -184,7 +191,7 @@ class LoyaltyRepository {
     if (alreadyReversed == null) {
       await _db.into(_db.localLoyaltyLedger).insert(
             LocalLoyaltyLedgerCompanion.insert(
-              id: _uuid.v4(),
+              id: 'loyalty:$washOrderId:WASH_REVERSED',
               vehicleId: vehicleId,
               customerId: Value(customerId),
               washOrderId: Value(washOrderId),

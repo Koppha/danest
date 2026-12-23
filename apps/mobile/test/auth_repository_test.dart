@@ -1,9 +1,9 @@
 import 'package:bcrypt/bcrypt.dart';
 import 'package:drift/drift.dart' show Value;
-import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/synced_test_database.dart';
 import 'package:de_nest/core/session.dart';
 import 'package:de_nest/data/local/app_database.dart';
 import 'package:de_nest/data/local/auth_repository.dart';
@@ -15,7 +15,7 @@ void main() {
   late AuthRepository repo;
 
   setUp(() {
-    db = AppDatabase.forTesting(NativeDatabase.memory());
+    db = openSyncedTestDatabase();
     container = ProviderContainer(overrides: [appDatabaseProvider.overrideWithValue(db)]);
     repo = container.read(authRepositoryProvider);
   });
@@ -27,6 +27,28 @@ void main() {
 
   test('a fresh database has no users', () async {
     expect(await repo.hasAnyUsers(), isFalse);
+  });
+
+  test('ensureDefaultOwner seeds danest/danest101 as OWNER once, without signing in', () async {
+    expect(await repo.ensureDefaultOwner(), isTrue);
+    expect(await repo.ensureDefaultOwner(), isFalse);
+
+    final rows = await db.select(db.localUsers).get();
+    expect(rows, hasLength(1));
+    expect(rows.single.username, 'danest');
+    expect(rows.single.role, 'OWNER');
+    expect(BCrypt.checkpw('danest101', rows.single.passwordHash), isTrue);
+    expect(container.read(sessionProvider).isAuthenticated, isFalse);
+
+    await repo.login('danest', 'danest101');
+    expect(container.read(sessionProvider).user?.role, 'OWNER');
+  });
+
+  test('ensureDefaultOwner leaves a device that already has users alone', () async {
+    await repo.createFirstOwner(fullName: 'De Nest Owner', username: 'owner', password: 'supersecret1');
+    expect(await repo.ensureDefaultOwner(), isFalse);
+    final rows = await db.select(db.localUsers).get();
+    expect(rows.map((r) => r.username), ['owner']);
   });
 
   test('creating the first owner signs them in and makes hasAnyUsers true', () async {

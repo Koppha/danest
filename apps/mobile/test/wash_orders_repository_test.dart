@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart' show Value;
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/synced_test_database.dart';
 import 'package:de_nest/data/local/app_database.dart';
 import 'package:de_nest/data/local/loyalty_repository.dart';
 import 'package:de_nest/data/local/prepaid_repository.dart';
@@ -30,7 +30,7 @@ void main() {
   late LoyaltyRepository loyalty;
 
   setUp(() async {
-    db = AppDatabase.forTesting(NativeDatabase.memory());
+    db = openSyncedTestDatabase();
     prepaid = PrepaidRepository(db);
     loyalty = LoyaltyRepository(db);
     repo = WashOrdersRepository(db, prepaid, loyalty);

@@ -1,8 +1,8 @@
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/synced_test_database.dart';
 import 'package:de_nest/core/connectivity.dart';
 import 'package:de_nest/data/local/app_database.dart';
 import 'package:de_nest/data/local/database_provider.dart';
@@ -19,7 +19,7 @@ void main() {
   late OfflinePosRepository repo;
 
   setUp(() async {
-    db = AppDatabase.forTesting(NativeDatabase.memory());
+    db = openSyncedTestDatabase();
     container = ProviderContainer(overrides: [
       connectivityProvider.overrideWith(_AlwaysOffline.new),
       appDatabaseProvider.overrideWithValue(db),

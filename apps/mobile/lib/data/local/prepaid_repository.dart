@@ -45,9 +45,21 @@ class PrepaidRepository {
   Future<LocalPrepaidWallet> _getOrCreateWallet(String customerId) async {
     final existing = await (_db.select(_db.localPrepaidWallets)..where((w) => w.customerId.equals(customerId))).getSingleOrNull();
     if (existing != null) return existing;
-    final row = LocalPrepaidWalletsCompanion.insert(customerId: customerId, balance: 0, asOf: DateTime.now());
+    // The wallet row is a device-local cache; the ledger is what syncs. On a
+    // device that hasn't cached this customer yet, start from the synced
+    // ledger rather than zero.
+    final row = LocalPrepaidWalletsCompanion.insert(customerId: customerId, balance: await _ledgerBalance(customerId), asOf: DateTime.now());
     await _db.into(_db.localPrepaidWallets).insert(row);
     return (await (_db.select(_db.localPrepaidWallets)..where((w) => w.customerId.equals(customerId))).getSingle());
+  }
+
+  Future<int> _ledgerBalance(String customerId) async {
+    final sum = _db.localPrepaidWalletLedger.amount.sum();
+    final row = await (_db.selectOnly(_db.localPrepaidWalletLedger)
+          ..addColumns([sum])
+          ..where(_db.localPrepaidWalletLedger.customerId.equals(customerId)))
+        .getSingle();
+    return row.read(sum) ?? 0;
   }
 
   Future<int> walletBalance(String customerId) async {
@@ -74,7 +86,7 @@ class PrepaidRepository {
     final newBalance = wallet.balance + amount;
     await _db.into(_db.localPrepaidWalletLedger).insert(
           LocalPrepaidWalletLedgerCompanion.insert(
-            id: _uuid.v4(),
+            id: 'wallet:$clientEntryId',
             customerId: customerId,
             entryType: 'DEPOSIT',
             amount: amount,
@@ -112,7 +124,7 @@ class PrepaidRepository {
     final newBalance = wallet.balance - amount;
     await _db.into(_db.localPrepaidWalletLedger).insert(
           LocalPrepaidWalletLedgerCompanion.insert(
-            id: _uuid.v4(),
+            id: 'wallet:$clientEntryId',
             customerId: customerId,
             entryType: 'DEBIT',
             amount: -amount,
@@ -145,7 +157,7 @@ class PrepaidRepository {
     final newBalance = wallet.balance + amount;
     await _db.into(_db.localPrepaidWalletLedger).insert(
           LocalPrepaidWalletLedgerCompanion.insert(
-            id: _uuid.v4(),
+            id: 'wallet:$clientEntryId',
             customerId: customerId,
             entryType: 'ADJUSTMENT',
             amount: amount,
@@ -243,7 +255,7 @@ class PrepaidRepository {
 
     await _db.into(_db.localPrepaidPackageUsage).insert(
           LocalPrepaidPackageUsageCompanion.insert(
-            id: _uuid.v4(),
+            id: 'usage:$clientEntryId',
             purchaseId: purchaseId,
             washOrderId: washOrderId,
             vehicleId: vehicleId,

@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/local/database_provider.dart';
+import '../data/local/auth_repository.dart';
 import 'role_hierarchy.dart';
 
 /// Single-device app — there's only ever one branch, so this is a fixed
@@ -25,9 +25,8 @@ class DnUser {
 class SessionState {
   final DnUser? user;
   final bool loading;
-  final bool needsFirstRunSetup;
 
-  const SessionState({this.user, this.loading = true, this.needsFirstRunSetup = false});
+  const SessionState({this.user, this.loading = true});
 
   bool get isAuthenticated => user != null;
 
@@ -42,19 +41,19 @@ class SessionState {
 class SessionNotifier extends Notifier<SessionState> {
   @override
   SessionState build() {
-    _checkFirstRun();
+    _bootstrap();
     return const SessionState(loading: true);
   }
 
-  Future<void> _checkFirstRun() async {
+  /// A device with no users gets the default OWNER seeded, so the login
+  /// screen always has an account to sign into.
+  Future<void> _bootstrap() async {
     try {
-      final db = ref.read(appDatabaseProvider);
-      final anyUsers = await db.select(db.localUsers).get();
-      // A real sign-in (createFirstOwner, or a login the caller didn't wait
-      // on this for) may have already resolved the session while this
-      // query was in flight — don't clobber it with a stale result.
+      await ref.read(authRepositoryProvider).ensureDefaultOwner();
+      // A real sign-in may have already resolved the session while this was
+      // in flight — don't clobber it.
       if (!state.loading) return;
-      state = SessionState(loading: false, needsFirstRunSetup: anyUsers.isEmpty);
+      state = const SessionState(loading: false);
     } catch (_) {
       if (state.loading) state = SessionState.empty;
     }

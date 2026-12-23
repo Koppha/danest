@@ -201,7 +201,10 @@ export class PrepaidService {
       include: { package: true },
       orderBy: { expiresAt: 'asc' },
     });
-    return purchases.find((p) => p.package.eligibleTiers.length === 0 || p.package.eligibleTiers.includes(tier)) ?? null;
+    return purchases.find((p) => {
+      const tiers = p.package.eligibleTiers as string[];
+      return tiers.length === 0 || tiers.includes(tier);
+    }) ?? null;
   }
 
   /** Idempotent per clientEntryId, same pattern as debitForWash. */

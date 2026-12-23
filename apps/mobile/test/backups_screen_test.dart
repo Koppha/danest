@@ -20,7 +20,7 @@ class _InstantBackupRepository extends BackupRepository {
   _InstantBackupRepository(this.db) : super(db);
 
   @override
-  Future<LocalBackupRun> backupNow({required String password}) async {
+  Future<LocalBackupRun> backupNow({required String password, String prefix = 'de_nest_backup'}) async {
     calls.add(password);
     await db.into(db.localBackupRuns).insert(
           LocalBackupRunsCompanion.insert(id: 'run-${calls.length}', filePath: '/fake/backup.denc', sizeBytes: 1234, status: 'SUCCESS'),

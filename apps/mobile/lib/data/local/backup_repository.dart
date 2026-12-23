@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import 'app_database.dart';
+import 'sync/synced_database.dart';
 import 'database_provider.dart';
 
 const _uuid = Uuid();
@@ -34,13 +35,11 @@ Uint8List _randomBytes(int length) => Uint8List.fromList(List.generate(length, (
 /// anywhere. A Drive-upload path can sit on top of this later without
 /// changing the format, once someone actually has an OAuth client ready.
 ///
-/// Files land in this device's own external app-storage folder rather
-/// than a user-picked folder via Android's Storage Access Framework — the
-/// SAF file-picker plugins are native Android code needing a Gradle
-/// dependency this dev sandbox can't fetch (see the connectivity_plus
-/// note in pubspec.yaml for the exact same problem). The file is still
-/// reachable from a file manager or over USB; swapping in a real folder
-/// picker later is a one-method change ([_backupDirectory]).
+/// Files land in this device's own external app-storage folder. Newer
+/// Android versions hide that folder from other apps, so moving a backup to
+/// another device goes through the Backups screen: Share hands the file to
+/// the system share sheet (Drive, WhatsApp, email…), and Import copies a
+/// picked file back in via [importBackupFile].
 class BackupRepository {
   final AppDatabase _db;
   BackupRepository(this._db);
@@ -112,14 +111,18 @@ class BackupRepository {
     }
   }
 
-  Future<LocalBackupRun> backupNow({required String password}) async {
+  static const autoBackupPrefix = 'de_nest_auto';
+
+  /// [prefix] names the file; automatic backups use [autoBackupPrefix] so
+  /// [pruneAutoBackups] can tell them apart from ones a person made.
+  Future<LocalBackupRun> backupNow({required String password, String prefix = 'de_nest_backup'}) async {
     final id = _uuid.v4();
     try {
       final clearBytes = await _snapshotDatabase();
       final payload = await _encrypt(clearBytes, password);
 
       final dir = await _backupDirectory();
-      final fileName = 'de_nest_backup_${DateTime.now().millisecondsSinceEpoch}.denc';
+      final fileName = '${prefix}_${DateTime.now().millisecondsSinceEpoch}.denc';
       final outFile = File(p.join(dir.path, fileName));
       await outFile.writeAsBytes(payload);
 
@@ -144,6 +147,9 @@ class BackupRepository {
     return _decrypt(payload, password);
   }
 
+  /// [decryptBackup] for a backup already in memory (e.g. just downloaded).
+  Future<Uint8List> decryptBytes(Uint8List payload, {required String password}) => _decrypt(payload, password);
+
   Future<List<LocalBackupRun>> history() => (_db.select(_db.localBackupRuns)..orderBy([(r) => OrderingTerm.desc(r.createdAt)])).get();
 
   /// Scans the backups folder directly rather than trusting [history] (a
@@ -159,40 +165,77 @@ class BackupRepository {
     return files;
   }
 
-  /// Replaces the live database with the contents of [backupFile]. There
-  /// is no path back into the running app after this succeeds — the
-  /// caller must fully exit the process (see backups_screen.dart) so the
-  /// next launch opens the restored file from scratch through the normal
-  /// migration path, since the backup may predate the running schema.
-  ///
-  /// Before overwriting anything, the *current* database is itself
-  /// snapshotted and encrypted (with the same password, so restoring
-  /// doesn't demand inventing a second one) as a safety net against
-  /// picking the wrong file — it lands in the same backups folder,
-  /// discoverable the same way as any other backup.
-  Future<void> restoreFrom(File backupFile, {required String password}) async {
-    final clearBytes = await decryptBackup(backupFile, password: password);
-    final dbFile = await localDatabaseFile();
+  /// Deletes all but the newest [keep] automatic backups from this device,
+  /// along with their history rows. Backups a person made, imported files
+  /// and pre-restore safety copies are never touched.
+  Future<int> pruneAutoBackups({required int keep}) async {
+    final autos = (await availableBackupFiles()).where((f) => p.basename(f.path).startsWith('${autoBackupPrefix}_')).toList();
+    if (autos.length <= keep) return 0;
+    final doomed = autos.sublist(keep); // availableBackupFiles is newest first
+    for (final f in doomed) {
+      await f.delete();
+      await (_db.delete(_db.localBackupRuns)..where((r) => r.filePath.equals(f.path))).go();
+    }
+    return doomed.length;
+  }
 
-    if (await dbFile.exists()) {
-      final preRestoreBytes = await dbFile.readAsBytes();
-      final preRestorePayload = await _encrypt(preRestoreBytes, password);
-      final dir = await _backupDirectory();
-      final safetyFile = File(p.join(dir.path, 'de_nest_pre_restore_${DateTime.now().millisecondsSinceEpoch}.denc'));
-      await safetyFile.writeAsBytes(preRestorePayload);
+  /// Copies a backup file from elsewhere (e.g. picked out of Google Drive or
+  /// Downloads) into this device's backups folder, so it can be restored
+  /// and also shows up in the restore list later. Only the file header is
+  /// checked here: the password isn't known yet. A file with the same name
+  /// already in the folder is kept, and the copy gets a numbered suffix.
+  Future<File> importBackupFile(File source) async {
+    final raf = await source.open();
+    final header = await raf.read(_magic.length + _saltLength);
+    await raf.close();
+    if (header.length < _magic.length + _saltLength || !_startsWithMagic(header)) {
+      throw InvalidBackupFileException();
     }
 
-    // Must close before touching the file out from under the live
-    // connection — sqlite3 holds its own file handle and page cache that
-    // an external overwrite would leave inconsistent.
+    final dir = await _backupDirectory();
+    final base = p.basenameWithoutExtension(source.path);
+    var target = File(p.join(dir.path, '$base.denc'));
+    for (var n = 1; await target.exists(); n++) {
+      target = File(p.join(dir.path, '${base}_$n.denc'));
+    }
+    return source.copy(target.path);
+  }
+
+  /// Replaces this device's data with the contents of [backupFile]. There
+  /// is no path back into the running app after this succeeds — the
+  /// caller must fully exit the process (see backups_screen.dart).
+  ///
+  /// The decrypted backup is parked as the "restore pending" file and the
+  /// synced database is deleted; the next launch creates a fresh one and
+  /// imports the backup into it (importIntoFreshDatabase). Importing rather
+  /// than swapping files is what lets a backup from before cloud sync, or
+  /// from any older version of the app, still restore.
+  ///
+  /// Before anything is touched, the *current* data is itself snapshotted
+  /// and encrypted (with the same password, so restoring doesn't demand
+  /// inventing a second one) as a safety net against picking the wrong
+  /// file — it lands in the same backups folder, discoverable the same way
+  /// as any other backup.
+  Future<void> restoreFrom(File backupFile, {required String password}) async {
+    final clearBytes = await decryptBackup(backupFile, password: password);
+
+    final preRestorePayload = await _encrypt(await _snapshotDatabase(), password);
+    final dir = await _backupDirectory();
+    final safetyFile = File(p.join(dir.path, 'de_nest_pre_restore_${DateTime.now().millisecondsSinceEpoch}.denc'));
+    await safetyFile.writeAsBytes(preRestorePayload);
+
+    final pending = await restorePendingFile();
+    await pending.parent.create(recursive: true);
+    await pending.writeAsBytes(clearBytes, flush: true);
+
+    // Must close before deleting the file out from under the live
+    // connection (closing the app's database closes PowerSync too).
     await _db.close();
 
-    await dbFile.writeAsBytes(clearBytes, flush: true);
-    // Stale WAL/SHM sidecars describe the *old* file's page layout —
-    // leaving them behind would corrupt the restored file on next open.
-    for (final suffix in ['-wal', '-shm']) {
-      final sidecar = File('${dbFile.path}$suffix');
-      if (await sidecar.exists()) await sidecar.delete();
+    final dbFile = await syncedDatabaseFile();
+    for (final suffix in ['', '-wal', '-shm']) {
+      final file = File('${dbFile.path}$suffix');
+      if (await file.exists()) await file.delete();
     }
   }
 }

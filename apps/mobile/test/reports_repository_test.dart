@@ -1,6 +1,6 @@
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/synced_test_database.dart';
 import 'package:de_nest/data/local/app_database.dart';
 import 'package:de_nest/data/local/collections_repository.dart';
 import 'package:de_nest/data/local/loyalty_repository.dart';
@@ -15,7 +15,7 @@ void main() {
   late PrepaidRepository prepaid;
 
   setUp(() async {
-    db = AppDatabase.forTesting(NativeDatabase.memory());
+    db = openSyncedTestDatabase();
     prepaid = PrepaidRepository(db);
     washOrders = WashOrdersRepository(db, prepaid, LoyaltyRepository(db));
     reports = ReportsRepository(db, CollectionsRepository(db));

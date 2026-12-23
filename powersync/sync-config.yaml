@@ -1,0 +1,29 @@
+# Sync Streams for the De Nest PowerSync instance (DaNest / Development).
+# One business, so every signed-in device gets every row of every synced
+# table. Table list = the app's synced tables (AppDatabase.syncedTables).
+config:
+  edition: 3
+streams:
+  everything:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM local_audit_log
+      - SELECT * FROM local_cash_collections
+      - SELECT * FROM local_customers
+      - SELECT * FROM local_expense_categories
+      - SELECT * FROM local_expenses
+      - SELECT * FROM local_loyalty_ledger
+      - SELECT * FROM local_loyalty_rewards
+      - SELECT * FROM local_payment_components
+      - SELECT * FROM local_payments
+      - SELECT * FROM local_prepaid_package_purchases
+      - SELECT * FROM local_prepaid_package_usage
+      - SELECT * FROM local_prepaid_packages
+      - SELECT * FROM local_prepaid_wallet_ledger
+      - SELECT * FROM local_users
+      - SELECT * FROM local_vehicles
+      - SELECT * FROM local_wash_extras
+      - SELECT * FROM local_wash_order_items
+      - SELECT * FROM local_wash_orders
+      - SELECT * FROM local_wash_services
+      - SELECT * FROM local_wash_status_history
