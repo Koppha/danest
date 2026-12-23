@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'theme.dart';
 
 class DnStatusPill extends StatelessWidget {
@@ -9,9 +10,23 @@ class DnStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = DnStatus.forWashStatus(status);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(color: s.background, borderRadius: BorderRadius.circular(999)),
-      child: Text(s.label, style: TextStyle(color: s.color, fontWeight: FontWeight.w600, fontSize: 12)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: s.color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            s.label,
+            style: TextStyle(color: s.color, fontWeight: FontWeight.w600, fontSize: 12),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -59,7 +74,15 @@ class DnCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(width: double.infinity, child: Card(child: Padding(padding: padding, child: child)));
+    // Still a Card (themed in buildDnTheme), with a soft shadow behind it.
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), boxShadow: dnShadow),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
   }
 }
 
@@ -72,20 +95,30 @@ class DnEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 40),
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
       child: Column(
         children: [
-          Icon(icon, size: 32, color: const Color(0xFFB9C4D2)),
-          const SizedBox(height: 10),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: const BoxDecoration(color: DnColors.blueSoft, shape: BoxShape.circle),
+            child: Icon(icon, size: 28, color: DnColors.blue),
+          ),
+          const SizedBox(height: 14),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           const SizedBox(height: 4),
-          Text(hint, style: const TextStyle(color: DnColors.muted, fontSize: 13), textAlign: TextAlign.center),
+          Text(
+            hint,
+            style: const TextStyle(color: DnColors.muted, fontSize: 13),
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
   }
 }
 
+/// A compact figure tile: tinted icon, big number, small label.
 class DnKpi extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -97,26 +130,78 @@ class DnKpi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DnCard(
+      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
           Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(10)),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(12)),
             child: Icon(icon, color: iconColor, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(color: DnColors.muted, fontSize: 12), overflow: TextOverflow.ellipsis, maxLines: 1),
-                Text(value, style: TextStyle(color: iconColor, fontSize: 20, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis, maxLines: 1),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: const TextStyle(color: DnColors.ink, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+                  ),
+                ),
+                Text(
+                  label,
+                  style: const TextStyle(color: DnColors.muted, fontSize: 12),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Page title with an optional subtitle and trailing action.
+class DnPageHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+  const DnPageHeader({super.key, required this.title, this.subtitle, this.action});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.6),
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle!,
+                  style: const TextStyle(color: DnColors.muted, fontSize: 13),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (action != null) ...[const SizedBox(width: 12), action!],
+      ],
     );
   }
 }

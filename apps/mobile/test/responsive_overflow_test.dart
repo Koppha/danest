@@ -206,7 +206,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Dashboard KPI tiles and the queue card are all the same width on a phone', (tester) async {
+  testWidgets('Dashboard: the two KPI tiles share the row equally and the queue card spans it on a phone', (tester) async {
     await _setSurfaceSize(tester, const Size(390, 900));
     await tester.pumpWidget(
       ProviderScope(
@@ -228,7 +228,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await expectAllCardsSameWidth(tester);
+    double widthOf(Finder f) => (f.evaluate().single.renderObject as RenderBox).size.width;
+    final kpis = find.byType(DnKpi);
+    expect(kpis, findsNWidgets(2));
+    expect(widthOf(kpis.at(0)), closeTo(widthOf(kpis.at(1)), 0.5));
+    // Queue card: full content width (390 minus 20 padding each side).
+    final queueCard = find.ancestor(of: find.text('The bay is clear'), matching: find.byType(DnCard));
+    expect(widthOf(queueCard), closeTo(350, 0.5));
     expect(tester.takeException(), isNull);
   });
 }

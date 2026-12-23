@@ -121,6 +121,7 @@ class _NavRail extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
+          if (user != null) _UserHeader(user: user!),
           ..._mainNav.map((n) => _RailItem(item: n, selected: location.startsWith(n.path))),
           if (isAdmin) ...[
             const Padding(
@@ -129,6 +130,48 @@ class _NavRail extends StatelessWidget {
             ),
             ..._adminNav.map((n) => _RailItem(item: n, selected: location.startsWith(n.path))),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+String _roleLabel(String role) => switch (role) {
+      'OWNER' => 'Owner',
+      'ADMINISTRATOR' => 'Administrator',
+      'SUPERVISOR' => 'Supervisor',
+      'ATTENDANT' => 'Attendant',
+      _ => role,
+    };
+
+class _UserHeader extends StatelessWidget {
+  final DnUser user;
+  const _UserHeader({required this.user});
+
+  @override
+  Widget build(BuildContext context) {
+    final initials = user.fullName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 4, 10, 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: DnColors.blue,
+            child: Text(initials.isEmpty ? '?' : initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(user.fullName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+                Text(_roleLabel(user.role), style: const TextStyle(color: Color(0xFF8FA6C6), fontSize: 12)),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -145,6 +188,7 @@ class _NavDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Drawer(
       backgroundColor: DnColors.navy,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.horizontal(right: Radius.circular(24))),
       child: SafeArea(
         child: _NavRail(location: location, isAdmin: isAdmin, user: user),
       ),
@@ -164,9 +208,9 @@ class _RailItem extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Material(
         color: selected ? DnColors.blue : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(12),
           onTap: () {
             // On phones these items sit in the drawer, which the shell keeps
             // across route changes — so it has to be closed explicitly.
@@ -178,10 +222,13 @@ class _RailItem extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             child: Row(
               children: [
-                Icon(item.icon, size: 18, color: selected ? Colors.white : const Color(0xFFB4C6DE)),
-                const SizedBox(width: 10),
+                Icon(item.icon, size: 20, color: selected ? Colors.white : const Color(0xFFB4C6DE)),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(item.label, style: TextStyle(color: selected ? Colors.white : const Color(0xFFB4C6DE), fontSize: 13.5)),
+                  child: Text(
+                    item.label,
+                    style: TextStyle(color: selected ? Colors.white : const Color(0xFFB4C6DE), fontSize: 14, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
+                  ),
                 ),
                 if (badgeCount > 0)
                   Container(
